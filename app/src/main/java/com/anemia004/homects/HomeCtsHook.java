@@ -1,5 +1,7 @@
 package com.anemia004.homects;
 
+
+import android.os.Build;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -18,6 +20,11 @@ public class HomeCtsHook implements IXposedHookLoadPackage {
 
     @Override
     public void handleLoadPackage(final LoadPackageParam lpparam) {
+        if ("com.google.android.googlequicksearchbox".equals(lpparam.packageName)) {
+            spoofPixel9ProForGoogle(lpparam.classLoader);
+            return;
+        }
+
         if ("com.android.systemui".equals(lpparam.packageName)) {
             hookTarget(lpparam.classLoader, new String[]{
                 "com.android.systemui.assist.AssistManager",
@@ -85,6 +92,51 @@ public class HomeCtsHook implements IXposedHookLoadPackage {
             return true;
         } catch (Throwable t) {
             return false;
+        }
+    }
+
+    private static void spoofPixel9ProForGoogle(ClassLoader classLoader) {
+        try {
+            XposedHelpers.setStaticObjectField(Build.class, "MANUFACTURER", "Google");
+            XposedHelpers.setStaticObjectField(Build.class, "BRAND", "google");
+            XposedHelpers.setStaticObjectField(Build.class, "PRODUCT", "caiman");
+            XposedHelpers.setStaticObjectField(Build.class, "DEVICE", "caiman");
+            XposedHelpers.setStaticObjectField(Build.class, "MODEL", "Pixel 9 Pro");
+            XposedHelpers.setStaticObjectField(Build.class, "HARDWARE", "caiman");
+
+            Class<?> sysProps = XposedHelpers.findClass("android.os.SystemProperties", classLoader);
+            XposedBridge.hookAllMethods(sysProps, "get", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (param.args == null || param.args.length == 0 || !(param.args[0] instanceof String)) {
+                        return;
+                    }
+                    String key = (String) param.args[0];
+                    switch (key) {
+                        case "ro.product.manufacturer":
+                        case "ro.product.system.manufacturer":
+                            param.setResult("Google");
+                            break;
+                        case "ro.product.brand":
+                        case "ro.product.system.brand":
+                            param.setResult("google");
+                            break;
+                        case "ro.product.model":
+                        case "ro.product.system.model":
+                            param.setResult("Pixel 9 Pro");
+                            break;
+                        case "ro.product.device":
+                        case "ro.product.system.device":
+                        case "ro.product.name":
+                        case "ro.hardware":
+                            param.setResult("caiman");
+                            break;
+                    }
+                }
+            });
+            XposedBridge.log("HomeCTS: Spoofed Pixel 9 Pro (caiman) for googlequicksearchbox");
+        } catch (Throwable t) {
+            XposedBridge.log("HomeCTS: Pixel spoof failed: " + t);
         }
     }
 }
